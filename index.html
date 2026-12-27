@@ -23,17 +23,25 @@ button{font:19px Georgia,serif;background:rgba(0,0,0,.45);color:#eee;border:1px 
 #knob{position:absolute;left:30px;top:30px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18)}
 #run{position:fixed;right:18px;bottom:36px;width:76px;height:76px;border-radius:50%;padding:0;display:none}
 #run.on{background:rgba(255,255,255,.25)}
+#light{position:fixed;right:18px;bottom:128px;width:76px;height:54px;padding:0;display:none;font-size:14px}
+#hud{position:fixed;left:14px;top:14px;font-size:11px;letter-spacing:.1em;pointer-events:none;display:none;opacity:.75}
+#hud div{width:110px;height:5px;background:rgba(255,255,255,.15);margin:3px 0 8px}
+#hud i{display:block;height:100%;width:100%;background:#cfd3d6}
+#turn{position:fixed;left:0;top:26%;width:100%;pointer-events:none;opacity:0}
 #use{position:fixed;left:50%;transform:translateX(-50%);bottom:130px;display:none;white-space:nowrap}
 </style>
 </head>
 <body>
 <button id="run">БЕГ</button>
 <button id="use"></button>
+<button id="light">ФОНАРЬ</button>
+<div id="hud">БАТАРЕЯ<div><i id="bat"></i></div>СИЛЫ<div><i id="sta"></i></div></div>
+<canvas id="turn"></canvas>
 <div id="screen">
   <canvas id="blood"></canvas>
   <h1 id="title">ТУМАН</h1>
   <p id="text">Лес огорожен. Ключи лежат на ящиках.<br>Найдите ворота и тот самый ключ.<br>Наденьте наушники.</p>
-  <p id="help">Телефон: слева — идти, справа — смотреть, кнопка «БЕГ».<br>Компьютер: WASD, Shift — бежать, E — вставить ключ.</p>
+  <p id="help">Телефон: слева — идти, справа — смотреть, «БЕГ» и «ФОНАРЬ».<br>Компьютер: WASD, Shift — бежать, F — фонарик, E — ключ.<br>Батарейки лежат на ящиках и на земле.</p>
   <button id="start">Войти в лес</button>
 </div>
 <div id="msg"></div>
@@ -49,8 +57,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-const renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.4));
+const renderer = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.15));
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
@@ -150,7 +158,7 @@ function cellOf(p) {
   return cells.get(k);
 }
 trees.forEach(t => cellOf(t).trees.push(t));
-for (let i = 0; i < 5200; i++) {
+for (let i = 0; i < 3600; i++) {
   const a = rnd(0, 6.3), d = Math.sqrt(Math.random()) * R;
   const p = {x: Math.cos(a) * d, z: Math.sin(a) * d}; cellOf(p).grass.push(p);
 }
@@ -167,7 +175,7 @@ cells.forEach(c => {
     const m = new THREE.InstancedMesh(geo, mat, count); m.frustumCulled = false; scene.add(m); c.meshes.push(m); return m;
   };
   if (n) {
-    const tr = add(trunkGeo, barkMat, n), br = add(branchGeo, barkMat, n * 3), lv = add(quad, leafMat, n * 9);
+    const tr = add(trunkGeo, barkMat, n), br = add(branchGeo, barkMat, n * 3), lv = add(quad, leafMat, n * 7);
     c.trees.forEach((t, i) => {
       place(tr, i, t.x, 5.5, t.z, 0, rnd(0, 6), 0, t.r, 1, t.r);
       for (let j = 0; j < 3; j++) {
@@ -175,10 +183,10 @@ cells.forEach(c => {
         place(br, i * 3 + j, t.x + Math.cos(a) * 0.9, rnd(2.6, 6), t.z + Math.sin(a) * 0.9, 0, -a, -rnd(0.9, 1.3), 1, 1, 1);
       }
       // крона: горизонтальные и наклонные пучки листьев над головой
-      for (let j = 0; j < 9; j++) {
-        const s = rnd(2.2, 3.8);
-        place(lv, i * 9 + j, t.x + rnd(-2, 2), j < 7 ? rnd(4.2, 7.5) : rnd(2.7, 3.8), t.z + rnd(-2, 2),
-          j % 3 ? -Math.PI / 2 + rnd(-0.5, 0.5) : rnd(-0.4, 0.4), rnd(-0.5, 0.5), rnd(0, 6.3), j < 7 ? s : 1.3, j < 7 ? s : 1.3, 1);
+      for (let j = 0; j < 7; j++) {
+        const s = rnd(2.5, 4.1);
+        place(lv, i * 7 + j, t.x + rnd(-2, 2), j < 5 ? rnd(4.2, 7.5) : rnd(2.7, 3.8), t.z + rnd(-2, 2),
+          j % 3 ? -Math.PI / 2 + rnd(-0.5, 0.5) : rnd(-0.4, 0.4), rnd(-0.5, 0.5), rnd(0, 6.3), j < 5 ? s : 1.3, j < 5 ? s : 1.3, 1);
       }
     });
   }
@@ -192,7 +200,7 @@ cells.forEach(c => {
   }
 });
 function cull() {
-  cells.forEach(c => { const v = dist(c, camera.position) < 62; c.meshes.forEach(m => m.visible = v); });
+  cells.forEach(c => { const v = dist(c, camera.position) < 52; c.meshes.forEach(m => m.visible = v); });
 }
 
 // ---------- Ограда и ворота ----------
@@ -248,6 +256,25 @@ order.slice(0, TOTAL).forEach(i => {
   scene.add(k); keys.push({x: c.x, z: c.z, mesh: k, taken: false});
 });
 
+// ---------- Батарейки ----------
+const cellMat = phong({color: 0x2f9e55, emissive: 0x0d3a1c, shininess: 60});
+function makeBattery() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.13, 10), cellMat));
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.022, 8), ironMat); cap.position.y = 0.075; g.add(cap);
+  return g;
+}
+const batteries = [];
+function addBattery(x, y, z) {
+  const m = makeBattery(); m.position.set(x, y, z); m.rotation.set(Math.PI / 2, 0, rnd(0, 6.3)); m.scale.set(1.5, 1.5, 1.5);
+  scene.add(m); batteries.push({x, z, mesh: m, wait: 0});
+}
+order.slice(TOTAL, TOTAL + 10).forEach(i => addBattery(crates[i].x, crates[i].h + 0.06, crates[i].z));
+for (let n = 0; n < 4000 && batteries.length < 22; n++) {
+  const a = rnd(0, 6.3), d = Math.sqrt(Math.random()) * (R - 8), p = {x: Math.cos(a) * d, z: Math.sin(a) * d};
+  if (!trees.some(t => dist(t, p) < 1.2) && !crates.some(c => dist(c, p) < 4)) addBattery(p.x, 0.07, p.z);
+}
+
 // ---------- Силуэт ----------
 const black = new THREE.MeshBasicMaterial({color: 0x010102});
 const ghost = new THREE.Group(), legs = [];
@@ -271,11 +298,9 @@ ghost.visible = false; scene.add(ghost);
 
 // ---------- Звук: синтез со слоями и лесным эхом ----------
 let ac, master, verb, noise, dirt;
-function initAudio() {
-  ac = new (window.AudioContext || window.webkitAudioContext)();
-  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -12; comp.connect(ac.destination);
-  master = ac.createGain(); master.gain.value = 1.1; master.connect(comp);
-  const ir = ac.createBuffer(2, Math.floor(ac.sampleRate * 2.8), ac.sampleRate);
+function rig() {
+  master = ac.createGain(); master.connect(ac.destination);
+  const ir = ac.createBuffer(2, Math.floor(ac.sampleRate * 1.6), ac.sampleRate);
   for (let c = 0; c < 2; c++) {
     const d = ir.getChannelData(c); let last = 0;
     for (let i = 0; i < d.length; i++) { last = last * 0.6 + rnd(-1, 1) * 0.4; d[i] = last * Math.pow(1 - i / d.length, 3); }
@@ -284,14 +309,6 @@ function initAudio() {
   noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1);
   dirt = new Float32Array(1024); for (let i = 0; i < 1024; i++) dirt[i] = Math.tanh((i / 512 - 1) * 4);
-  // постоянный ветер с порывами
-  for (const [type, f, vol, rate] of [['lowpass', 260, 0.16, 0.07], ['bandpass', 750, 0.035, 0.13], ['highpass', 4200, 0.012, 0.21]]) {
-    const s = ac.createBufferSource(), flt = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), la = ac.createGain();
-    s.buffer = noise; s.loop = true; flt.type = type; flt.frequency.value = f; g.gain.value = vol;
-    lfo.frequency.value = rate; la.gain.value = vol * 0.7; lfo.connect(la); la.connect(g.gain);
-    s.connect(flt); flt.connect(g); g.connect(master); s.start(0, rnd(0, 3)); lfo.start();
-  }
-  ac.resume();
 }
 function bus(pan, wet) {
   const g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain(), w = ac.createGain();
@@ -356,7 +373,7 @@ const sfx = {
   },
   key() { const d = bus(0, 0.3); for (let i = 0; i < 5; i++) voice(d, {type: 'sine', f: [rnd(2200, 5200), 2000], vol: 0.09, attack: 0.003, len: 0.3, delay: i * 0.045}); },
   click() { const d = bus(0, 0.25); hiss(d, 'bandpass', 2600, 6, 0.9, 0.002, 0.05); hiss(d, 'bandpass', 800, 5, 0.6, 0.002, 0.08, 0.03); },
-  rattle() { for (let i = 0; i < 6; i++) setTimeout(() => sfx.click(), i * 90); },
+  rattle() { const d = bus(0, 0.25); for (let i = 0; i < 6; i++) { hiss(d, 'bandpass', 2600, 6, 0.9, 0.002, 0.05, i * 0.09); hiss(d, 'bandpass', 800, 5, 0.6, 0.002, 0.08, i * 0.09 + 0.03); } },
   crack() { const d = bus(0, 0.4); hiss(d, 'highpass', 2000, 1, 1.2, 0.002, 0.08); voice(d, {type: 'triangle', f: [3400, 1400], vol: 0.3, attack: 0.002, len: 0.5}); },
   creak() { const d = bus(0, 0.6); voice(d, {f: [95, 160, 80, 140], vib: [31, 25], formants: [[700, 12], [1600, 14]], vol: 0.6, attack: 0.3, len: 2.4}); },
   neck() {
@@ -364,8 +381,154 @@ const sfx = {
     for (let i = 0; i < 6; i++) hiss(d, 'bandpass', 1900 - i * 230, 3, 1.4, 0.002, 0.07, i * rnd(0.025, 0.05));
     voice(d, {type: 'sine', f: [160, 35], vol: 1.1, attack: 0.005, len: 0.6});
   },
+  torch() { const d = bus(0, 0.1); hiss(d, 'bandpass', 3200, 5, 1, 0.001, 0.03); hiss(d, 'bandpass', 1100, 4, 0.7, 0.001, 0.05, 0.015); },
+  pocket() { const d = bus(0, 0.05); hiss(d, 'bandpass', 1500, 0.7, 0.5, 0.12, 0.4, 0, 500); },
   thud() { const d = bus(0, 0.3); voice(d, {type: 'sine', f: [90, 30], vol: 1.2, attack: 0.005, len: 0.5}); hiss(d, 'lowpass', 500, 1, 0.8, 0.01, 0.35); }
 };
+
+// Все звуки считаются один раз при загрузке: во время игры телефон только проигрывает готовое
+// имя: [сколько вариантов, длина в секундах, громкость]
+const SOUNDS = {snap: [3, 1.6, 0.8], wind: [1, 6, 0.55], whistle: [2, 3.6, 0.35], scream: [2, 4, 0.75], breath: [2, 2.6, 0.9],
+  step: [4, 0.8, 0.4], stinger: [1, 3, 0.95], key: [1, 1.4, 0.45], click: [1, 0.8, 0.6], rattle: [1, 1.4, 0.6], crack: [1, 1.4, 0.7],
+  creak: [1, 3.6, 0.7], neck: [1, 1.6, 1], thud: [1, 1.4, 0.9], torch: [1, 0.5, 0.45], pocket: [1, 0.6, 0.3]};
+const bank = {}, synth = Object.assign({}, sfx), RATE = 32000;
+let live, out2, playing = 0;
+function normalize(buf, peak) {
+  let max = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) if (Math.abs(v) > max) max = Math.abs(v);
+  if (max) for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= peak / max; }
+  return buf;
+}
+function offline(len, build) {
+  ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, Math.ceil(RATE * len), RATE);
+  rig(); build();
+  return ac.startRendering();
+}
+function windBed() {
+  for (const [type, f, vol, rate] of [['lowpass', 260, 0.5, 0.125], ['bandpass', 750, 0.12, 0.25], ['highpass', 4200, 0.04, 0.375]]) {
+    const s = ac.createBufferSource(), flt = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), la = ac.createGain();
+    s.buffer = noise; s.loop = true; flt.type = type; flt.frequency.value = f; g.gain.value = vol;
+    lfo.frequency.value = rate; la.gain.value = vol * 0.6; lfo.connect(la); la.connect(g.gain);
+    s.connect(flt); flt.connect(g); g.connect(master); s.start(0); lfo.start(0);
+  }
+}
+async function initAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  live = new Ctx({latencyHint: 'playback'}); live.resume(); // сразу по нажатию, иначе телефон не даст звук
+  out2 = live.createDynamicsCompressor(); out2.threshold.value = -10; out2.connect(live.destination);
+  for (const name in SOUNDS) {
+    const [count, len, peak] = SOUNDS[name]; bank[name] = [];
+    for (let i = 0; i < count; i++) bank[name].push(normalize(await offline(len, () => synth[name](0, 0.8)), peak));
+    sfx[name] = name === 'breath' ? (pan, v) => play(name, pan, Math.min(1.3, v)) : pan => play(name, typeof pan === 'number' ? pan : 0, 1);
+  }
+  sfx.step = run => play('step', rnd(-0.15, 0.15), run ? 1.3 : 0.8);
+  // ветер: 8 секунд по кругу, стык сглажен
+  const w = normalize(await offline(8.5, windBed), 0.22), n = RATE * 8, fade = RATE / 2;
+  const loopBuf = live.createBuffer(2, n, RATE);
+  for (let c = 0; c < 2; c++) {
+    const a = w.getChannelData(c), d = loopBuf.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = i < fade ? a[i] * (i / fade) + a[n + i] * (1 - i / fade) : a[i];
+  }
+  const src = live.createBufferSource(); src.buffer = loopBuf; src.loop = true; src.connect(out2); src.start();
+  ac = live;
+}
+function play(name, pan, vol) {
+  if (playing > 9 && name === 'step') return;
+  const list = bank[name], s = live.createBufferSource(), g = live.createGain();
+  s.buffer = list[Math.floor(Math.random() * list.length)]; g.gain.value = vol; s.connect(g);
+  let last = g;
+  if (pan && live.createStereoPanner) { const p = live.createStereoPanner(); p.pan.value = pan; g.connect(p); last = p; }
+  last.connect(out2);
+  playing++;
+  s.onended = () => { playing--; s.disconnect(); g.disconnect(); last.disconnect(); };
+  s.start();
+}
+addEventListener('pointerdown', () => { if (live && live.state !== 'running' && state !== 'over') live.resume(); });
+
+// ---------- Руки и фонарик в кадре ----------
+const skin = phong({color: 0x9a6e58, emissive: 0x140c08}), sleeve = phong({color: 0x232a30, emissive: 0x050607});
+function makeHand(s) {
+  const h = new THREE.Group();
+  box(0.06, 0.035, 0.075, skin, 0, 0, 0, h);
+  for (let i = 0; i < 4; i++) box(0.012, 0.016, 0.055, skin, -0.022 + i * 0.015, 0.004, -0.06, h).rotation.x = -0.35;
+  box(0.016, 0.018, 0.05, skin, -s * 0.038, 0, -0.025, h).rotation.y = s * 0.5;
+  box(0.075, 0.06, 0.24, sleeve, 0, -0.012, 0.155, h);
+  camera.add(h); h.visible = false; return h;
+}
+const rightHand = makeHand(1), leftHand = makeHand(-1);
+const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.15, 10), ironMat);
+tube.rotation.x = Math.PI / 2; tube.position.set(0, 0.035, -0.045); rightHand.add(tube);
+const lens = new THREE.Mesh(new THREE.CircleGeometry(0.02, 12), new THREE.MeshBasicMaterial({color: 0xfff2c8}));
+lens.position.set(0, 0.035, -0.122); lens.rotation.y = Math.PI; rightHand.add(lens);
+const side3 = () => Math.min(0.17, Math.tan(camera.fov * Math.PI / 360) * 0.45 * camera.aspect * 0.62);
+let lightOn = true, raise = 1, battery = 100, flicker = 0, flickerWait = 25, stamina = 100, tired = false, grab = null;
+function toggleLight() {
+  if (state !== 'play') return;
+  lightOn = !lightOn; sfx.torch(); if (!lightOn) sfx.pocket();
+}
+function startGrab(item, rx) {
+  if (grab) leftHand.remove(grab.item);
+  item.position.set(0, 0.035, -0.09); item.rotation.set(rx, 0, 0); leftHand.add(item);
+  grab = {t: 0, item}; sfx.pocket();
+}
+const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+function updateHands(dt) {
+  const show = state === 'play';
+  raise += ((lightOn ? 1 : 0) - raise) * Math.min(1, dt * 6);
+  const x = side3(), swayY = Math.abs(Math.sin(bobPhase)) * 0.012 * bobAmp;
+  rightHand.visible = show && raise > 0.03;
+  rightHand.position.set(x + (1 - raise) * 0.06, -0.19 - (1 - raise) * 0.3 + swayY, -0.45);
+  rightHand.rotation.set(-(1 - raise) * 1.2, 0.08, -(1 - raise) * 0.8);
+  leftHand.visible = show && !!grab;
+  if (!grab) return;
+  grab.t += dt;
+  const reach = ease(grab.t / 0.35), away = ease((grab.t - 0.85) / 0.4);
+  leftHand.position.set(-x * (1.5 - reach) - away * 0.05, -0.42 + 0.27 * reach - 0.35 * away, -0.45 - 0.08 * reach * (1 - away));
+  leftHand.rotation.set(0.35 * reach - away, -0.25, Math.sin(Math.min(grab.t, 0.85) * 5) * 0.25);
+  if (grab.t > 1.3) { leftHand.remove(grab.item); grab = null; }
+}
+function updateStats(dt) {
+  if (lightOn) battery = Math.max(0, battery - dt * 0.45);
+  if ((flickerWait -= dt) <= 0) { flicker = rnd(0.6, 1.8); flickerWait = battery < 25 ? rnd(4, 9) : rnd(18, 45); if (lightOn) sfx.torch(); }
+  if (flicker > 0) flicker -= dt;
+  batteries.forEach(b => {
+    if (b.wait > 0) { // подобранные со временем появляются снова
+      if ((b.wait -= dt) <= 0) b.mesh.visible = true;
+      return;
+    }
+    if (battery > 92 || dist(b, pos) > 1.5) return;
+    b.wait = 90; b.mesh.visible = false; battery = Math.min(100, battery + 45);
+    startGrab(makeBattery(), Math.PI / 2); say('Батарейка');
+  });
+  $('bat').style.width = battery + '%'; $('sta').style.width = stamina + '%';
+  $('bat').style.background = battery < 25 ? '#b3261e' : '#cfd3d6';
+  $('sta').style.background = tired ? '#b3261e' : '#cfd3d6';
+}
+function lampPower() {
+  let p = lightOn ? 3.2 * raise : 0;
+  if (battery <= 0) p = 0;
+  else if (battery < 20) p *= 0.45 + battery / 40;
+  if (flicker > 0 && Math.sin(clock * 47) + Math.sin(clock * 23) > 0.1) p *= 0.08;
+  return p;
+}
+
+// кровавая надпись
+function drawTurn() {
+  const c = $('turn'), w = c.width = innerWidth, h = c.height = Math.round(innerWidth * 0.5), g = c.getContext('2d');
+  const size = Math.min(w / 7, 110), y = h * 0.42;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${size}px Georgia,serif`;
+  g.shadowColor = '#300'; g.shadowBlur = 14; g.lineJoin = 'round'; g.lineWidth = size * 0.09;
+  g.strokeStyle = '#3a0000'; g.strokeText('ОБЕРНИСЬ', w / 2, y);
+  g.fillStyle = '#a50808'; g.fillText('ОБЕРНИСЬ', w / 2, y);
+  g.shadowBlur = 0;
+  const dot = (x, y2, r) => { g.beginPath(); g.arc(x, y2, r, 0, 7); g.fill(); };
+  const tw = g.measureText('ОБЕРНИСЬ').width;
+  for (let i = 0; i < 22; i++) { // потёки
+    const x = w / 2 + rnd(-0.48, 0.48) * tw, len = rnd(size * 0.15, size * 1.1), wd = rnd(2, size * 0.08);
+    g.fillRect(x - wd / 2, y + size * 0.25, wd, len); dot(x, y + size * 0.25 + len, wd * 0.85);
+  }
+  for (let i = 0; i < 140; i++) dot(w / 2 + rnd(-0.55, 0.55) * tw, y + rnd(-size * 0.75, size * 0.65), rnd(0.5, size * 0.035));
+}
 
 // ---------- Игра ----------
 let state = 'menu', yaw = rnd(0, 6.28), pitch = 0, found = 0, clock = 0, cullT = 0, soundT = 5, ghostT = 25, msgT = 0;
@@ -505,7 +668,8 @@ function die() {
   scene2 = {t: 0, yaw, fallen: false};
   ghost.position.set(pos.x + f.x * 2.6, 0, pos.z + f.z * 2.6);
   ghost.rotation.y = Math.atan2(-f.x, -f.z); ghost.visible = false;
-  $('run').style.display = $('use').style.display = $('stick').style.display = 'none';
+  for (const id of ['run', 'use', 'stick', 'light', 'hud']) $(id).style.display = 'none';
+  $('turn').style.opacity = 0;
 }
 function updateDeath(dt) {
   const s = scene2; s.t += dt;
@@ -552,17 +716,18 @@ function end(dead, title, text) {
   if (dead) { drawBlood(); $('screen').className = 'dead'; }
   $('title').textContent = title; $('text').textContent = text; $('help').textContent = '';
   $('start').textContent = 'Заново'; $('screen').style.display = 'flex';
-  $('run').style.display = $('use').style.display = $('stick').style.display = 'none';
+  for (const id of ['run', 'use', 'stick', 'light', 'hud']) $(id).style.display = 'none';
+  $('turn').style.opacity = 0;
   $('msg').style.opacity = 0;
   if (document.exitPointerLock) document.exitPointerLock();
-  if (ac) setTimeout(() => ac.suspend(), 1500);
+  if (live) setTimeout(() => live.suspend(), 1500);
 }
 
 // ---------- Управление ----------
 const held = {};
 let joy = null, look = null;
 const el = renderer.domElement;
-addEventListener('keydown', e => { held[e.code] = true; if (e.code === 'KeyE') tryKey(); });
+addEventListener('keydown', e => { held[e.code] = true; if (e.code === 'KeyE') tryKey(); if (e.code === 'KeyF' && !e.repeat) toggleLight(); });
 addEventListener('keyup', e => held[e.code] = false);
 function turn(dx, dy, s) { if (state !== 'play') return; yaw -= dx * s; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * s)); }
 el.addEventListener('pointerdown', e => {
@@ -595,13 +760,17 @@ el.addEventListener('pointercancel', release);
 addEventListener('mousemove', e => { if (document.pointerLockElement === el) turn(e.movementX, e.movementY, 0.0025); });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (state === 'over' && $('screen').className === 'dead') drawBlood(); });
-document.addEventListener('visibilitychange', () => { for (const k in held) held[k] = false; if (ac && state !== 'menu' && state !== 'over') document.hidden ? ac.suspend() : ac.resume(); });
+document.addEventListener('visibilitychange', () => { for (const k in held) held[k] = false; if (live && state !== 'menu' && state !== 'over') document.hidden ? live.suspend() : live.resume(); });
 $('run').addEventListener('pointerdown', e => { e.preventDefault(); sprint = !sprint; $('run').className = sprint ? 'on' : ''; });
+$('light').addEventListener('pointerdown', e => { e.preventDefault(); toggleLight(); });
 $('use').addEventListener('pointerdown', e => { e.preventDefault(); tryKey(); });
-$('start').onclick = () => {
+$('start').onclick = async () => {
   if (state === 'over') { location.reload(); return; }
-  initAudio(); state = 'play'; $('screen').style.display = 'none'; $('start').blur();
-  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) $('run').style.display = 'block';
+  if (state !== 'menu') return;
+  state = 'loading'; $('start').textContent = 'Загрузка…';
+  try { await initAudio(); } catch (err) { for (const n in synth) sfx[n] = () => {}; } // без звука, но игра запустится
+  state = 'play'; $('screen').style.display = 'none'; $('start').blur(); $('hud').style.display = 'block'; drawTurn();
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) $('run').style.display = $('light').style.display = 'block';
 };
 
 // покачивание камеры и шаги в такт
@@ -617,9 +786,13 @@ function move(dt) {
   let f = (held.KeyW || held.ArrowUp ? 1 : 0) - (held.KeyS || held.ArrowDown ? 1 : 0);
   let s = (held.KeyD || held.ArrowRight ? 1 : 0) - (held.KeyA || held.ArrowLeft ? 1 : 0);
   if (joy) { f = -joy.dy; s = joy.dx; }
-  const speed = sprint || held.ShiftLeft || held.ShiftRight ? 6.2 : 3.1;
-  const l = Math.hypot(f, s);
-  if (l < 0.12) return bob(dt, speed, false);
+  const l = Math.hypot(f, s), moving = l >= 0.12;
+  const running = moving && !tired && (sprint || held.ShiftLeft || held.ShiftRight);
+  stamina = Math.max(0, Math.min(100, stamina + dt * (running ? -14 : moving ? 8 : 15)));
+  if (stamina <= 0 && !tired) { tired = true; sfx.breath(0, 0.7); }
+  if (tired && stamina > 35) tired = false;
+  const speed = running ? 6.2 : 3.1;
+  if (!moving) return bob(dt, speed, false);
   if (l > 1) { f /= l; s /= l; }
   pos.x += (-Math.sin(yaw) * f + Math.cos(yaw) * s) * speed * dt;
   pos.z += (-Math.cos(yaw) * f - Math.sin(yaw) * s) * speed * dt;
@@ -635,9 +808,10 @@ function move(dt) {
 }
 function update(dt) {
   move(dt);
+  updateStats(dt);
   keys.forEach(k => {
     if (k.taken || dist(k, pos) > 1.5) return;
-    k.taken = true; k.mesh.visible = false; found++; inventory.push(found); sfx.key();
+    k.taken = true; k.mesh.visible = false; found++; inventory.push(found); sfx.key(); startGrab(makeKey(), 0);
     if (found === HUNT_AT) { sfx.scream(rnd(-1, 1)); ghostT = 3; }
     say(`Ключ ${found} из ${TOTAL}`);
   });
@@ -647,12 +821,17 @@ function update(dt) {
   if (near && !inventory.length && msgT <= 0) say('Заперто.', 2);
   if (!updateAttack(dt)) updateGhost(dt);
 }
+function updateWarning() {
+  const a = attack && state === 'play' ? Math.min(1, Math.max(0, (attack.t - 0.7) / 3.8)) : 0;
+  $('turn').style.opacity = a;
+  if (a) $('turn').style.transform = `scale(${1 + a * 0.12 + Math.sin(clock * 9) * 0.015 * a})`;
+}
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   if (document.hidden) return;
-  if (state !== 'menu' && state !== 'over') {
+  if (state !== 'menu' && state !== 'over' && state !== 'loading') {
     clock += dt;
     if (state === 'play') update(dt);
     else if (state === 'unlock') updateUnlock(dt);
@@ -672,7 +851,9 @@ function loop(now) {
   const sway = Math.cos(bobPhase) * 0.06 * amp;
   camera.position.set(pos.x + Math.cos(yaw) * sway, pos.y + Math.abs(Math.sin(bobPhase)) * 0.11 * amp, pos.z - Math.sin(yaw) * sway);
   camera.rotation.set(pitch, yaw, state === 'dying' ? scene2.roll : Math.cos(bobPhase) * 0.012 * amp);
-  lamp.intensity = 3.2 * (Math.random() < 0.006 ? 0.35 : 1);
+  updateHands(dt); updateWarning();
+  lamp.intensity = state === 'dying' ? 3.2 : lampPower();
+  fill.intensity = lamp.intensity > 0.3 ? 0.45 : 0.12;
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
