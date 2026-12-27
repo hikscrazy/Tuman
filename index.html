@@ -2,26 +2,38 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Туман</title>
-<meta name="claude:search" content="Туман — трёхмерный хоррор от первого лица в тёмном туманном лесу. Игрок ищет ключи и выход, оглядываясь на звуки и силуэты.">
+<meta name="claude:search" content="Туман — трёхмерный хоррор от первого лица в тёмном туманном лесу. Игрок ищет ключи на ящиках, открывает ворота и спасается от силуэта.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#cfd3d6;font-family:Georgia,serif;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block}
-#screen{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px;z-index:3}
-h1{margin:0;font-size:44px;letter-spacing:.2em}
+#screen{position:fixed;inset:0;background:rgba(0,0,0,.93);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px;z-index:3}
+#screen>*{position:relative}
+#screen>#blood{position:absolute;inset:0;width:100%;height:100%;display:none}
+#screen.dead{background:#120000}
+#screen.dead #blood{display:block}
+#screen.dead h1{color:#c00d0d;text-shadow:0 0 18px #600,0 3px 0 #300}
+#screen.dead p{color:#e2b9b9}
+h1{margin:0;font-size:40px;letter-spacing:.15em}
 p{margin:0;max-width:420px;line-height:1.5;color:#9aa0a5}
-button{font:20px Georgia,serif;background:none;color:#eee;border:1px solid #777;padding:12px 36px}
-#msg{position:fixed;left:0;right:0;bottom:18%;text-align:center;pointer-events:none;opacity:0;transition:opacity .6s;text-shadow:0 0 6px #000;font-size:19px;padding:0 16px}
+button{font:19px Georgia,serif;background:rgba(0,0,0,.45);color:#eee;border:1px solid #777;padding:12px 28px;touch-action:none}
+#msg{position:fixed;left:0;right:0;top:22%;text-align:center;pointer-events:none;opacity:0;transition:opacity .6s;text-shadow:0 0 6px #000;font-size:19px;padding:0 16px}
 #stick{position:fixed;width:100px;height:100px;border:1px solid rgba(255,255,255,.2);border-radius:50%;display:none;pointer-events:none}
 #knob{position:absolute;left:30px;top:30px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18)}
+#run{position:fixed;right:18px;bottom:36px;width:76px;height:76px;border-radius:50%;padding:0;display:none}
+#run.on{background:rgba(255,255,255,.25)}
+#use{position:fixed;left:50%;transform:translateX(-50%);bottom:130px;display:none;white-space:nowrap}
 </style>
 </head>
 <body>
+<button id="run">БЕГ</button>
+<button id="use"></button>
 <div id="screen">
+  <canvas id="blood"></canvas>
   <h1 id="title">ТУМАН</h1>
-  <p id="text">Найдите выход из леса. Где-то здесь 20 ключей.<br>Наденьте наушники.</p>
-  <p id="help">Телефон: левая половина экрана — идти, правая — смотреть.<br>Компьютер: WASD — идти, Shift — бежать, мышь — смотреть.</p>
+  <p id="text">Лес огорожен. Ключи лежат на ящиках.<br>Найдите ворота и тот самый ключ.<br>Наденьте наушники.</p>
+  <p id="help">Телефон: слева — идти, справа — смотреть, кнопка «БЕГ».<br>Компьютер: WASD, Shift — бежать, E — вставить ключ.</p>
   <button id="start">Войти в лес</button>
 </div>
 <div id="msg"></div>
@@ -32,235 +44,527 @@ button{font:20px Georgia,serif;background:none;color:#eee;border:1px solid #777;
 const $ = id => document.getElementById(id);
 if (!window.THREE) { $('text').textContent = 'Не удалось загрузить 3D-библиотеку. Проверьте интернет и обновите страницу.'; $('start').style.display = 'none'; }
 else {
-const R = 70, TOTAL = 20, HUNT_AT = 8, EYE = 1.7;
+const R = 110, TOTAL = 20, CRATES = 34, HUNT_AT = 8, EYE = 1.7, BREAK = 0.25;
 const rnd = (a, b) => a + Math.random() * (b - a);
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-const renderer = new THREE.WebGLRenderer({antialias: true});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.4));
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const FOG = 0x22272b;
+const FOG = 0x1d2429;
 scene.background = new THREE.Color(FOG);
-scene.fog = new THREE.FogExp2(FOG, 0.085);
-const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 80);
+scene.fog = new THREE.FogExp2(FOG, 0.062);
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 70);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-scene.add(new THREE.AmbientLight(0x56606a, 0.55));
-const lamp = new THREE.SpotLight(0xfff1d6, 1.7, 30, 0.55, 0.6, 1);
-camera.add(lamp); camera.add(lamp.target);
+scene.add(new THREE.HemisphereLight(0x7d8c9c, 0x1c1a12, 0.55));
+const lamp = new THREE.SpotLight(0xfff0d0, 3.2, 42, 0.62, 0.55, 1);
+camera.add(lamp, lamp.target);
 lamp.position.set(0.2, -0.2, 0); lamp.target.position.set(0, 0, -5);
+const fill = new THREE.PointLight(0xffe8c0, 0.45, 7, 1.5); camera.add(fill);
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220, 110, 110), new THREE.MeshLambertMaterial({color: 0x26291d}));
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
-
-// Места ключей и выхода
-const exitAngle = rnd(0, Math.PI * 2);
-const exit = {x: Math.cos(exitAngle) * (R - 8), z: Math.sin(exitAngle) * (R - 8)};
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const keys = [];
-while (keys.length < TOTAL) {
-  const a = rnd(0, Math.PI * 2), d = Math.sqrt(Math.random()) * (R - 6);
-  const p = {x: Math.cos(a) * d, z: Math.sin(a) * d};
-  if (d > 9 && dist(p, exit) > 6 && keys.every(k => dist(k, p) > 10)) keys.push(p);
+// ---------- Текстуры (рисуются на лету) ----------
+function tex(size, draw, rx, ry) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  if (rx) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); }
+  return t;
 }
-
-// Деревья
-const trees = [];
-while (trees.length < 1100) {
-  const p = {x: rnd(-R - 12, R + 12), z: rnd(-R - 12, R + 12), r: rnd(0.16, 0.42)};
-  if (Math.hypot(p.x, p.z) < 4 || dist(p, exit) < 4.5 || keys.some(k => dist(k, p) < 1.6)) continue;
-  if (trees.some(t => dist(t, p) < 2.2)) continue;
-  trees.push(p);
+function leafShape(g, x, y, len, a, color) {
+  g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = color;
+  g.beginPath(); g.moveTo(-len, 0); g.quadraticCurveTo(0, -len * 0.6, len, 0); g.quadraticCurveTo(0, len * 0.6, -len, 0); g.fill(); g.restore();
 }
-const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1, 11, 7), new THREE.MeshLambertMaterial({color: 0x3b3027}), trees.length);
-const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.07, 2.4, 4), new THREE.MeshLambertMaterial({color: 0x2c241e}), trees.length * 3);
-const o = new THREE.Object3D();
-trees.forEach((t, i) => {
-  o.position.set(t.x, 5.5, t.z); o.rotation.set(0, rnd(0, 6), 0); o.scale.set(t.r, 1, t.r);
-  o.updateMatrix(); trunks.setMatrixAt(i, o.matrix);
-  for (let j = 0; j < 3; j++) {
-    const a = rnd(0, 6.28);
-    o.position.set(t.x + Math.cos(a) * 0.9, rnd(2.3, 6), t.z + Math.sin(a) * 0.9);
-    o.rotation.set(0, -a, -rnd(0.9, 1.3)); o.scale.set(1, 1, 1);
-    o.updateMatrix(); branches.setMatrixAt(i * 3 + j, o.matrix);
+const groundTex = tex(512, (g, s) => {
+  g.fillStyle = '#2b2a1d'; g.fillRect(0, 0, s, s);
+  const cols = ['#3d3520', '#4a3a1f', '#2f3a22', '#1d1b12', '#57431f', '#343424'];
+  for (let i = 0; i < 2600; i++) leafShape(g, rnd(0, s), rnd(0, s), rnd(4, 11), rnd(0, 6.3), cols[i % cols.length]);
+}, 55, 55);
+const barkTex = tex(256, (g, s) => {
+  g.fillStyle = '#4b3d30'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 700; i++) {
+    g.fillStyle = ['#2a2119', '#62513f', '#362b21', '#1d1813'][i % 4];
+    g.fillRect(rnd(0, s), rnd(-20, s), rnd(1, 5), rnd(10, 60));
+  }
+}, 2, 5);
+const woodTex = tex(128, (g, s) => {
+  g.fillStyle = '#6a4c2c'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 260; i++) { g.fillStyle = i % 2 ? '#533a20' : '#7d5c37'; g.fillRect(rnd(-20, s), rnd(0, s), rnd(10, 50), 1); }
+  g.strokeStyle = '#2e1f10'; g.lineWidth = 12; g.strokeRect(0, 0, s, s);
+  g.lineWidth = 7; g.beginPath(); g.moveTo(0, 0); g.lineTo(s, s); g.stroke();
+});
+const leafTex = tex(256, (g, s) => {
+  const cols = ['#34491f', '#475c28', '#27381a', '#566129', '#6a5a24'];
+  for (let i = 0; i < 260; i++) {
+    const a = rnd(0, 6.3), d = Math.sqrt(Math.random()) * s * 0.44;
+    leafShape(g, s / 2 + Math.cos(a) * d, s / 2 + Math.sin(a) * d, rnd(7, 16), rnd(0, 6.3), cols[i % cols.length]);
   }
 });
-trunks.frustumCulled = branches.frustumCulled = false;
-scene.add(trunks, branches);
+const grassTex = tex(128, (g, s) => {
+  for (let i = 0; i < 45; i++) {
+    const x = rnd(20, s - 20);
+    g.strokeStyle = ['#43512a', '#5a5c30', '#2f3b1f'][i % 3]; g.lineWidth = rnd(1, 3);
+    g.beginPath(); g.moveTo(x, s); g.quadraticCurveTo(x, s * 0.6, x + rnd(-30, 30), rnd(10, 70)); g.stroke();
+  }
+});
+const phong = opt => new THREE.MeshPhongMaterial(Object.assign({shininess: 4, specular: 0x111111}, opt));
+const barkMat = phong({map: barkTex});
+const leafMat = phong({map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x070b04});
+const grassMat = phong({map: grassTex, alphaTest: 0.4, side: THREE.DoubleSide});
+const woodMat = phong({map: woodTex});
+const ironMat = phong({color: 0x565b60, shininess: 40, specular: 0x555555});
 
-// Ключи
-const gold = new THREE.MeshBasicMaterial({color: 0x9c8440});
-keys.forEach(k => {
-  const g = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 6, 14), gold);
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.04), gold); bar.position.y = -0.25;
-  const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.04), gold); tooth.position.set(0.06, -0.37, 0);
-  g.add(ring, bar, tooth); g.position.set(k.x, 0.9, k.z); scene.add(g); k.mesh = g;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * R + 80, 2 * R + 80, 60, 60), phong({map: groundTex}));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+
+// ---------- Расстановка ----------
+const exitA = rnd(0, Math.PI * 2);
+const exit = {x: Math.cos(exitA) * R, z: Math.sin(exitA) * R};
+const out = {x: Math.cos(exitA), z: Math.sin(exitA)}, side = {x: -out.z, z: out.x};
+const crates = [];
+while (crates.length < CRATES) {
+  const a = rnd(0, Math.PI * 2), d = Math.sqrt(Math.random()) * (R - 6);
+  const p = {x: Math.cos(a) * d, z: Math.sin(a) * d};
+  if (d > 10 && dist(p, exit) > 10 && crates.every(c => dist(c, p) > 13)) crates.push(p);
+}
+const trees = [];
+for (let i = 0; i < 40000 && trees.length < 2600; i++) {
+  const p = {x: rnd(-R - 14, R + 14), z: rnd(-R - 14, R + 14), r: rnd(0.18, 0.46)};
+  const d = Math.hypot(p.x, p.z);
+  if (d < 4 || Math.abs(d - R) < 2 || crates.some(c => dist(c, p) < 2.2)) continue;
+  // коридор у ворот и за ними
+  const ax = p.x - exit.x, az = p.z - exit.z, along = ax * out.x + az * out.z;
+  if (along > -6 && along < 20 && Math.abs(ax * side.x + az * side.z) < 2.6) continue;
+  if (trees.some(t => Math.abs(t.x - p.x) < 2.8 && Math.abs(t.z - p.z) < 2.8 && dist(t, p) < 2.8)) continue;
+  trees.push(p);
+}
+
+// ---------- Лес (по квадратам, дальние не рисуются) ----------
+const CELL = 28, cells = new Map();
+function cellOf(p) {
+  const k = Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL);
+  if (!cells.has(k)) cells.set(k, {x: (Math.floor(p.x / CELL) + 0.5) * CELL, z: (Math.floor(p.z / CELL) + 0.5) * CELL, trees: [], grass: [], meshes: []});
+  return cells.get(k);
+}
+trees.forEach(t => cellOf(t).trees.push(t));
+for (let i = 0; i < 5200; i++) {
+  const a = rnd(0, 6.3), d = Math.sqrt(Math.random()) * R;
+  const p = {x: Math.cos(a) * d, z: Math.sin(a) * d}; cellOf(p).grass.push(p);
+}
+const trunkGeo = new THREE.CylinderGeometry(0.65, 1, 11, 9);
+const branchGeo = new THREE.CylinderGeometry(0.02, 0.07, 2.4, 5);
+const quad = new THREE.PlaneGeometry(1, 1);
+const o = new THREE.Object3D();
+function place(mesh, i, x, y, z, rx, ry, rz, sx, sy, sz) {
+  o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(sx, sy, sz); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+}
+cells.forEach(c => {
+  const n = c.trees.length, g = c.grass.length;
+  const add = (geo, mat, count) => {
+    const m = new THREE.InstancedMesh(geo, mat, count); m.frustumCulled = false; scene.add(m); c.meshes.push(m); return m;
+  };
+  if (n) {
+    const tr = add(trunkGeo, barkMat, n), br = add(branchGeo, barkMat, n * 3), lv = add(quad, leafMat, n * 9);
+    c.trees.forEach((t, i) => {
+      place(tr, i, t.x, 5.5, t.z, 0, rnd(0, 6), 0, t.r, 1, t.r);
+      for (let j = 0; j < 3; j++) {
+        const a = rnd(0, 6.28);
+        place(br, i * 3 + j, t.x + Math.cos(a) * 0.9, rnd(2.6, 6), t.z + Math.sin(a) * 0.9, 0, -a, -rnd(0.9, 1.3), 1, 1, 1);
+      }
+      // крона: горизонтальные и наклонные пучки листьев над головой
+      for (let j = 0; j < 9; j++) {
+        const s = rnd(2.2, 3.8);
+        place(lv, i * 9 + j, t.x + rnd(-2, 2), j < 7 ? rnd(4.2, 7.5) : rnd(2.7, 3.8), t.z + rnd(-2, 2),
+          j % 3 ? -Math.PI / 2 + rnd(-0.5, 0.5) : rnd(-0.4, 0.4), rnd(-0.5, 0.5), rnd(0, 6.3), j < 7 ? s : 1.3, j < 7 ? s : 1.3, 1);
+      }
+    });
+  }
+  if (g) {
+    const gr = add(quad, grassMat, g * 2);
+    c.grass.forEach((p, i) => {
+      const s = rnd(0.35, 0.9), a = rnd(0, 3.14);
+      place(gr, i * 2, p.x, s / 2, p.z, 0, a, 0, s, s, 1);
+      place(gr, i * 2 + 1, p.x, s / 2, p.z, 0, a + 1.57, 0, s, s, 1);
+    });
+  }
+});
+function cull() {
+  cells.forEach(c => { const v = dist(c, camera.position) < 62; c.meshes.forEach(m => m.visible = v); });
+}
+
+// ---------- Ограда и ворота ----------
+function box(w, h, d, mat, x, y, z, parent) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); (parent || scene).add(m); return m;
+}
+const gapA = 2.1 / R, posts = Math.floor(2 * Math.PI * R / 0.55);
+const fence = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 3.2, 0.1), woodMat, posts);
+const rails = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.12, 0.08), woodMat, posts * 2);
+for (let i = 0; i < posts; i++) {
+  const a = i / posts * Math.PI * 2;
+  let da = Math.abs(a - exitA); da = Math.min(da, Math.PI * 2 - da);
+  const k = da < gapA ? 0 : 1, x = Math.cos(a) * R, z = Math.sin(a) * R, ry = -a + Math.PI / 2;
+  place(fence, i, x, 1.6 + rnd(-0.1, 0.15), z, 0, ry, rnd(-0.03, 0.03), k, k, k);
+  place(rails, i * 2, x, 0.8, z, 0, ry, 0, k, k, k);
+  place(rails, i * 2 + 1, x, 2.4, z, 0, ry, 0, k, k, k);
+}
+fence.frustumCulled = rails.frustumCulled = false; scene.add(fence, rails);
+
+const gate = new THREE.Group();
+gate.position.set(exit.x, 0, exit.z); gate.rotation.y = Math.atan2(-out.x, -out.z); scene.add(gate);
+for (const s of [-1, 1]) box(0.45, 3.8, 0.45, woodMat, s * 2.2, 1.9, 0, gate);
+box(5, 0.35, 0.4, woodMat, 0, 3.8, 0, gate);
+const doors = [-1, 1].map(s => {
+  const hinge = new THREE.Group(); hinge.position.x = s * 1.97; gate.add(hinge);
+  for (let i = 0; i < 7; i++) box(0.07, 2.9, 0.07, ironMat, -s * (0.1 + i * 0.3), 1.55, 0, hinge);
+  for (const y of [0.35, 1.25, 2.7]) box(1.97, 0.1, 0.09, ironMat, -s * 0.98, y, 0, hinge);
+  return {hinge, s};
+});
+// замок (+z смотрит внутрь леса)
+const lockBody = box(0.34, 0.42, 0.14, ironMat, 0, 1.35, 0.08, gate);
+box(0.05, 0.12, 0.02, new THREE.MeshBasicMaterial({color: 0x000000}), 0, 1.35, 0.156, gate);
+
+// ---------- Ящики и ключи ----------
+const gold = phong({color: 0xc9a43e, emissive: 0x3a2c08, shininess: 80, specular: 0xffe9a0});
+function makeKey() {
+  const g = new THREE.Group(), shaft = new THREE.Group(), tip = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.02, 8, 18), gold); g.add(ring);
+  box(0.13, 0.028, 0.028, gold, 0.13, 0, 0, shaft);
+  box(0.11, 0.028, 0.028, gold, 0.25, 0, 0, tip); box(0.025, 0.07, 0.02, gold, 0.27, -0.045, 0, tip); box(0.025, 0.05, 0.02, gold, 0.22, -0.035, 0, tip);
+  g.add(shaft, tip); g.userData.tip = tip; return g;
+}
+const keys = [];
+const order = crates.map((_, i) => i).sort(() => Math.random() - 0.5);
+crates.forEach(c => {
+  const s = rnd(0.75, 0.95); c.h = s;
+  const m = box(s, s, s, woodMat, c.x, s / 2, c.z); m.rotation.y = rnd(0, 6.3);
+  if (Math.random() < 0.3) box(s * 0.6, s * 0.6, s * 0.6, woodMat, c.x + s * 0.8, s * 0.3, c.z).rotation.y = rnd(0, 6.3);
+});
+order.slice(0, TOTAL).forEach(i => {
+  const c = crates[i], k = makeKey();
+  k.rotation.set(-Math.PI / 2, 0, rnd(0, 6.3)); k.position.set(c.x, c.h + 0.03, c.z); k.scale.set(1.5, 1.5, 1.5);
+  scene.add(k); keys.push({x: c.x, z: c.z, mesh: k, taken: false});
 });
 
-// Ворота выхода
-const gate = new THREE.Group();
-const iron = new THREE.MeshLambertMaterial({color: 0x555a5e});
-for (let i = -5; i <= 5; i++) {
-  const b = new THREE.Mesh(new THREE.BoxGeometry(0.09, i % 5 ? 2.8 : 3.4, 0.09), iron);
-  b.position.set(i * 0.32, i % 5 ? 1.4 : 1.7, 0); gate.add(b);
+// ---------- Силуэт ----------
+const black = new THREE.MeshBasicMaterial({color: 0x010102});
+const ghost = new THREE.Group(), legs = [];
+function part(w, h, x, y, tilt, parent) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.6, w, h, 7), black);
+  m.position.set(x, y, 0); m.rotation.z = tilt || 0; (parent || ghost).add(m); return m;
 }
-for (const y of [0.4, 2.5]) { const b = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.1, 0.1), iron); b.position.y = y; gate.add(b); }
-gate.position.set(exit.x, 0, exit.z); gate.rotation.y = Math.atan2(-exit.x, -exit.z); scene.add(gate);
-
-// Силуэт
-const black = new THREE.MeshBasicMaterial({color: 0x020203});
-const ghost = new THREE.Group();
-function part(w, h, x, y, tilt) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.7, w, h, 6), black);
-  m.position.set(x, y, 0); m.rotation.z = tilt || 0; ghost.add(m);
+for (const s of [-1, 1]) {
+  const hip = new THREE.Group(); hip.position.set(s * 0.13, 1.2, 0); ghost.add(hip); legs.push(hip);
+  part(0.09, 1.22, 0, -0.6, 0, hip);
+  part(0.06, 0.8, s * 0.33, 1.65, -s * 0.16); part(0.045, 0.8, s * 0.42, 0.95, -s * 0.04);
+  for (let f = -1; f <= 1; f++) part(0.012, 0.32, s * 0.45 + f * 0.04, 0.45, f * 0.15);
 }
-part(0.09, 1.2, -0.14, 0.6); part(0.09, 1.2, 0.14, 0.6); part(0.22, 0.95, 0, 1.6);
-part(0.055, 1.35, -0.34, 1.38, -0.12); part(0.055, 1.35, 0.34, 1.38, 0.12);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), black); head.position.set(0.07, 2.26, 0); ghost.add(head);
+part(0.2, 1, 0, 1.65);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), black); head.position.set(0.09, 2.3, 0); head.scale.y = 1.35; head.rotation.z = -0.35; ghost.add(head);
+for (const s of [-1, 1]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), new THREE.MeshBasicMaterial({color: 0x8d9799}));
+  eye.position.set(0.09 + s * 0.06, 2.33, 0.16); ghost.add(eye);
+}
 ghost.visible = false; scene.add(ghost);
 
-// ---------- Звук (без музыки, всё синтезируется) ----------
-let ac, master, noise;
+// ---------- Звук: синтез со слоями и лесным эхом ----------
+let ac, master, verb, noise, dirt;
 function initAudio() {
   ac = new (window.AudioContext || window.webkitAudioContext)();
-  master = ac.createGain(); master.connect(ac.destination);
-  noise = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
-  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-  s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = 0.09;
-  s.connect(f); f.connect(g); g.connect(master); s.start();
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -12; comp.connect(ac.destination);
+  master = ac.createGain(); master.gain.value = 1.1; master.connect(comp);
+  const ir = ac.createBuffer(2, Math.floor(ac.sampleRate * 2.8), ac.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c); let last = 0;
+    for (let i = 0; i < d.length; i++) { last = last * 0.6 + rnd(-1, 1) * 0.4; d[i] = last * Math.pow(1 - i / d.length, 3); }
+  }
+  verb = ac.createConvolver(); verb.buffer = ir; verb.connect(master);
+  noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
+  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1);
+  dirt = new Float32Array(1024); for (let i = 0; i < 1024; i++) dirt[i] = Math.tanh((i / 512 - 1) * 4);
+  // постоянный ветер с порывами
+  for (const [type, f, vol, rate] of [['lowpass', 260, 0.16, 0.07], ['bandpass', 750, 0.035, 0.13], ['highpass', 4200, 0.012, 0.21]]) {
+    const s = ac.createBufferSource(), flt = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), la = ac.createGain();
+    s.buffer = noise; s.loop = true; flt.type = type; flt.frequency.value = f; g.gain.value = vol;
+    lfo.frequency.value = rate; la.gain.value = vol * 0.7; lfo.connect(la); la.connect(g.gain);
+    s.connect(flt); flt.connect(g); g.connect(master); s.start(0, rnd(0, 3)); lfo.start();
+  }
   ac.resume();
 }
-function out(pan) {
-  if (!ac.createStereoPanner) return master;
-  const p = ac.createStereoPanner(); p.pan.value = pan || 0; p.connect(master); return p;
+function bus(pan, wet) {
+  const g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain(), w = ac.createGain();
+  if (p.pan) p.pan.value = pan || 0;
+  g.connect(p); p.connect(master); w.gain.value = wet || 0; p.connect(w); w.connect(verb); return g;
 }
 function env(g, t, peak, attack, len) {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + len);
 }
-function hiss(type, freq, q, peak, attack, len, pan, delay, endFreq) {
+function hiss(dest, type, freq, q, peak, attack, len, delay, endFreq) {
   const t = ac.currentTime + (delay || 0), s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(freq, t);
   if (endFreq) f.frequency.exponentialRampToValueAtTime(endFreq, t + len);
-  env(g, t, peak, attack, len); s.connect(f); f.connect(g); g.connect(out(pan));
-  s.start(t, Math.random()); s.stop(t + len + 0.05);
+  env(g, t, peak, attack, len); s.connect(f); f.connect(g); g.connect(dest);
+  s.start(t, rnd(0, 2)); s.stop(t + len + 0.05);
 }
-function tone(type, a, b, peak, attack, len, pan, cutoff) {
-  const t = ac.currentTime, s = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
-  s.type = type; s.frequency.setValueAtTime(a, t); s.frequency.exponentialRampToValueAtTime(b, t + len);
-  f.type = 'lowpass'; f.frequency.value = cutoff || 6000;
-  env(g, t, peak, attack, len); s.connect(f); f.connect(g); g.connect(out(pan));
-  s.start(t); s.stop(t + len + 0.05);
+// голос или свист: колеблющаяся высота + фильтры-«форманты» + искажение
+function voice(dest, o) {
+  const t = ac.currentTime + (o.delay || 0), s = ac.createOscillator(), g = ac.createGain();
+  s.type = o.type || 'sawtooth'; s.frequency.setValueAtTime(o.f[0], t);
+  for (let i = 1; i < o.f.length; i++) s.frequency.exponentialRampToValueAtTime(o.f[i], t + o.len * i / (o.f.length - 1));
+  if (o.vib) { const l = ac.createOscillator(), a = ac.createGain(); l.frequency.value = o.vib[0]; a.gain.value = o.vib[1]; l.connect(a); a.connect(s.frequency); l.start(t); l.stop(t + o.len); }
+  env(g, t, o.vol, o.attack, o.len); g.connect(dest);
+  let src = s;
+  if (o.rough) { const w = ac.createWaveShaper(); w.curve = dirt; s.connect(w); src = w; }
+  if (o.formants) for (const [f, q] of o.formants) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; src.connect(b); b.connect(g); }
+  else src.connect(g);
+  s.start(t); s.stop(t + o.len + 0.05);
 }
 const sfx = {
-  snap(p) { hiss('highpass', 1800, 1, 0.5, 0.004, 0.09, p); hiss('bandpass', 900, 2, 0.4, 0.004, 0.14, p, 0.07); },
-  wind(p) { hiss('bandpass', 250, 1.5, 0.3, 1.5, 4, p, 0, 800); },
-  whistle(p) { tone('sine', 1150, 1650, 0.05, 0.3, 1.6, p); },
-  scream(p) { tone('sawtooth', 900, 420, 0.035, 0.4, 2.2, p, 1300); },
-  breath(p, v) { hiss('bandpass', 620, 1.2, v, 0.45, 0.9, p, 0); hiss('bandpass', 380, 1.2, v * 1.2, 0.3, 1.0, p, 0.95); },
-  step() { hiss('lowpass', 700, 1, 0.12, 0.01, 0.16); },
-  key() { tone('triangle', 1900, 1850, 0.12, 0.005, 0.35); tone('triangle', 2500, 2450, 0.08, 0.005, 0.25); },
-  neck() { for (let i = 0; i < 4; i++) hiss('bandpass', 1400 - i * 220, 3, 1, 0.003, 0.1, 0, i * 0.06); }
+  snap(p) {
+    const d = bus(p, 0.7);
+    for (let i = 0; i < 5; i++) hiss(d, 'bandpass', rnd(900, 4000), 1.5, rnd(0.5, 1.1), 0.002, rnd(0.03, 0.08), i * rnd(0.012, 0.05));
+    hiss(d, 'lowpass', 220, 1, 0.8, 0.004, 0.22);
+  },
+  wind(p) { const d = bus(p, 0.5); hiss(d, 'bandpass', 220, 2, 0.5, 2, 5, 0, 900); hiss(d, 'bandpass', 500, 6, 0.25, 2.5, 4.5, 0.4, 260); },
+  whistle(p) { const d = bus(p, 1); voice(d, {type: 'sine', f: [1100, 1550, 1500, 900], vib: [5, 18], vol: 0.12, attack: 0.25, len: 2.2}); hiss(d, 'bandpass', 1400, 18, 0.12, 0.3, 2); },
+  scream(p) {
+    const d = bus(p, 1.2), vib = [7, 35];
+    voice(d, {f: [520, 1050, 960, 420], vib, rough: true, formants: [[850, 5], [1300, 7], [2900, 9]], vol: 0.32, attack: 0.18, len: 2.4});
+    voice(d, {f: [533, 1090, 930, 400], vib: [9, 45], formants: [[800, 6], [1700, 8]], vol: 0.22, attack: 0.25, len: 2.3});
+    hiss(d, 'bandpass', 1900, 2, 0.16, 0.3, 2.2, 0, 1000);
+  },
+  breath(p, v) {
+    const d = bus(p, 0.12);
+    hiss(d, 'bandpass', 900, 2, v, 0.45, 0.85); hiss(d, 'bandpass', 2300, 3, v * 0.4, 0.45, 0.85);
+    hiss(d, 'bandpass', 520, 2, v * 1.6, 0.2, 1.1, 0.95, 280);
+    voice(d, {f: [62, 48], vib: [23, 9], formants: [[420, 2]], vol: v * 0.9, attack: 0.25, len: 1.1, delay: 0.95});
+  },
+  step(run) {
+    const d = bus(rnd(-0.15, 0.15), 0.12), v = run ? 1.5 : 1;
+    hiss(d, 'lowpass', 160, 1, 0.45 * v, 0.008, 0.14);
+    for (let i = 0; i < 7; i++) hiss(d, 'bandpass', rnd(1200, 5000), 1, rnd(0.03, 0.12) * v, 0.003, rnd(0.02, 0.06), rnd(0, 0.12));
+  },
+  stinger() {
+    const d = bus(0, 0.6);
+    for (const f of [311, 440, 466, 659, 698, 932]) voice(d, {f: [f * 0.9, f * 1.06, f], vib: [13, f * 0.02], rough: true, vol: 0.13, attack: 0.02, len: 1.5});
+    hiss(d, 'highpass', 2500, 1, 0.6, 0.005, 0.7);
+    voice(d, {type: 'sine', f: [110, 30], vol: 1, attack: 0.01, len: 1.4});
+  },
+  key() { const d = bus(0, 0.3); for (let i = 0; i < 5; i++) voice(d, {type: 'sine', f: [rnd(2200, 5200), 2000], vol: 0.09, attack: 0.003, len: 0.3, delay: i * 0.045}); },
+  click() { const d = bus(0, 0.25); hiss(d, 'bandpass', 2600, 6, 0.9, 0.002, 0.05); hiss(d, 'bandpass', 800, 5, 0.6, 0.002, 0.08, 0.03); },
+  rattle() { for (let i = 0; i < 6; i++) setTimeout(() => sfx.click(), i * 90); },
+  crack() { const d = bus(0, 0.4); hiss(d, 'highpass', 2000, 1, 1.2, 0.002, 0.08); voice(d, {type: 'triangle', f: [3400, 1400], vol: 0.3, attack: 0.002, len: 0.5}); },
+  creak() { const d = bus(0, 0.6); voice(d, {f: [95, 160, 80, 140], vib: [31, 25], formants: [[700, 12], [1600, 14]], vol: 0.6, attack: 0.3, len: 2.4}); },
+  neck() {
+    const d = bus(0, 0.2);
+    for (let i = 0; i < 6; i++) hiss(d, 'bandpass', 1900 - i * 230, 3, 1.4, 0.002, 0.07, i * rnd(0.025, 0.05));
+    voice(d, {type: 'sine', f: [160, 35], vol: 1.1, attack: 0.005, len: 0.6});
+  },
+  thud() { const d = bus(0, 0.3); voice(d, {type: 'sine', f: [90, 30], vol: 1.2, attack: 0.005, len: 0.5}); hiss(d, 'lowpass', 500, 1, 0.8, 0.01, 0.35); }
 };
 
 // ---------- Игра ----------
-let state = 'menu', yaw, pitch = 0, found = 0, time = 0, stepT = 0, soundT = 6, ghostT = 25, msgT = 0;
-let rightKey = 9 + Math.floor(Math.random() * 12), hasRight = false; // подходит один из ключей с 9-го по 20-й
-let flee = 0, attack = null, attackCooldown = 25, gateNear = false, lookTime = 0;
-camera.position.set(0, EYE, 0);
-yaw = Math.random() * 6.28;
+let state = 'menu', yaw = rnd(0, 6.28), pitch = 0, found = 0, clock = 0, cullT = 0, soundT = 5, ghostT = 25, msgT = 0;
+let rightKey = 9 + Math.floor(Math.random() * 12); // подходит один из ключей с 9-го по 20-й
+const inventory = [];
+let flee = 0, seen = false, lookTime = 0, attack = null, attackCooldown = 25, bobPhase = 0, bobAmp = 0;
+let unlock = null, scene2 = null, sprint = false;
+const pos = V(0, EYE, 0); camera.position.copy(pos);
 
 function say(text, sec) { $('msg').textContent = text; $('msg').style.opacity = 1; msgT = sec || 3; }
 const forward = () => ({x: -Math.sin(yaw), z: -Math.cos(yaw)});
-// насколько точно игрок смотрит на точку: 1 — прямо, -1 — спиной
 function facing(x, z) {
-  const f = forward(), dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz) || 1;
+  const f = forward(), dx = x - pos.x, dz = z - pos.z, d = Math.hypot(dx, dz) || 1;
   return (dx * f.x + dz * f.z) / d;
 }
 function panOf(x, z) {
-  const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz) || 1;
+  const dx = x - pos.x, dz = z - pos.z, d = Math.hypot(dx, dz) || 1;
   return Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d));
 }
 function showGhost() {
-  for (let i = 0; i < 20; i++) {
-    const a = yaw + rnd(-0.6, 0.6), d = rnd(9, 15);
-    const x = camera.position.x - Math.sin(a) * d, z = camera.position.z - Math.cos(a) * d;
-    if (Math.hypot(x, z) > R || trees.some(t => Math.hypot(t.x - x, t.z - z) < 1)) continue;
-    ghost.position.set(x, 0, z); ghost.visible = true; flee = 0; lookTime = 0; return true;
+  for (let i = 0; i < 25; i++) {
+    const a = yaw + rnd(-0.6, 0.6), d = rnd(10, 17);
+    const x = pos.x - Math.sin(a) * d, z = pos.z - Math.cos(a) * d;
+    if (Math.hypot(x, z) > R - 2 || trees.some(t => Math.hypot(t.x - x, t.z - z) < 1)) continue;
+    ghost.position.set(x, 0, z); ghost.visible = true; flee = 0; lookTime = 0; seen = false; return true;
   }
   return false;
 }
+function walkLegs(speed) { legs.forEach((l, i) => l.rotation.x = speed ? Math.sin(clock * speed + i * Math.PI) * 0.45 : 0); }
 function updateGhost(dt) {
   const g = ghost.position;
   if (!ghost.visible) {
-    if ((ghostT -= dt) <= 0) ghostT = showGhost() ? (found >= HUNT_AT ? rnd(8, 18) : rnd(30, 55)) : 1;
+    if ((ghostT -= dt) <= 0) ghostT = showGhost() ? (found >= HUNT_AT ? rnd(9, 20) : rnd(30, 55)) : 1;
     return;
   }
-  const dx = g.x - camera.position.x, dz = g.z - camera.position.z, d = Math.hypot(dx, dz) || 1;
+  const dx = g.x - pos.x, dz = g.z - pos.z, d = Math.hypot(dx, dz) || 1;
   ghost.rotation.y = Math.atan2(-dx, -dz);
   if (!flee) {
     lookTime += dt;
-    if ((facing(g.x, g.z) > 0.85 && lookTime > 0.7) || d < 7 || lookTime > 7) {
-      flee = 1.6; sfx.snap(panOf(g.x, g.z));
-    }
+    if (!seen && facing(g.x, g.z) > 0.87 && Math.abs(pitch) < 0.6) { seen = true; lookTime = 0; sfx.stinger(); }
+    walkLegs(0);
+    if ((seen && lookTime > 0.55) || d < 7 || lookTime > 8) { flee = 1.7; sfx.snap(panOf(g.x, g.z)); }
   } else {
-    const side = dx * forward().z - dz * forward().x > 0 ? -1 : 1;
-    g.x += (dx / d * 6 + side * dz / d * 8) * dt;
-    g.z += (dz / d * 6 - side * dx / d * 8) * dt;
+    const s = dx * forward().z - dz * forward().x > 0 ? -1 : 1;
+    ghost.rotation.y = Math.atan2(dx / d * 6 + s * dz / d * 8, dz / d * 6 - s * dx / d * 8);
+    g.x += (dx / d * 6 + s * dz / d * 8) * dt;
+    g.z += (dz / d * 6 - s * dx / d * 8) * dt;
+    walkLegs(16);
     if ((flee -= dt) <= 0) ghost.visible = false;
   }
-}
-function placeBehind() {
-  const f = forward();
-  ghost.position.set(camera.position.x - f.x * 1.1, 0, camera.position.z - f.z * 1.1);
-  ghost.rotation.y = Math.atan2(f.x, f.z); ghost.visible = true;
 }
 function updateAttack(dt) {
   if (found < HUNT_AT) return false;
   if (!attack) {
     if ((attackCooldown -= dt) > 0) return false;
-    attack = {t: 0, breath: 0, x: 0, z: 0};
-    placeBehind(); attack.x = ghost.position.x; attack.z = ghost.position.z;
+    const f = forward();
+    attack = {t: 0, breath: 0, x: pos.x - f.x * 1.1, z: pos.z - f.z * 1.1};
+    ghost.visible = true; flee = 0;
   }
   attack.t += dt;
-  // оглянулся — спугнул
+  const dx = attack.x - pos.x, dz = attack.z - pos.z, d = Math.hypot(dx, dz) || 1;
+  attack.x = pos.x + dx / d * 1.1; attack.z = pos.z + dz / d * 1.1;
+  ghost.position.set(attack.x, 0, attack.z); ghost.rotation.y = Math.atan2(-dx, -dz); walkLegs(0);
   if (attack.t > 0.6 && facing(attack.x, attack.z) > 0.45) {
-    attack = null; attackCooldown = rnd(30, 60); flee = 0.7;
-    sfx.snap(0); hiss('bandpass', 1500, 1, 0.3, 0.05, 0.6, 0, 0, 200);
+    // спугнули: увидел — резкий звук, силуэт убегает
+    attack = null; attackCooldown = rnd(30, 60); flee = 0.8; seen = true; sfx.stinger();
     return false;
   }
-  // монстр держится за спиной, даже когда игрок идёт
-  const dx = attack.x - camera.position.x, dz = attack.z - camera.position.z, d = Math.hypot(dx, dz) || 1;
-  attack.x = camera.position.x + dx / d * 1.1; attack.z = camera.position.z + dz / d * 1.1;
-  ghost.position.set(attack.x, 0, attack.z); ghost.rotation.y = Math.atan2(-dx, -dz);
-  if ((attack.breath -= dt) <= 0) { sfx.breath(panOf(attack.x, attack.z), 0.25 + attack.t * 0.09); attack.breath = 2; }
+  if ((attack.breath -= dt) <= 0) { sfx.breath(panOf(attack.x, attack.z), 0.45 + attack.t * 0.12); attack.breath = 2; }
   if (attack.t > 6.5) die();
   return true;
 }
-function die() {
-  state = 'dying'; time = 0; sfx.neck(); ghost.visible = false;
-  if (document.exitPointerLock) document.exitPointerLock();
+
+// ---------- Замок ----------
+const nearGate = () => Math.hypot(pos.x - (exit.x - out.x * 0.8), pos.z - (exit.z - out.z * 0.8)) < 2.4;
+function tryKey() {
+  if (state !== 'play' || unlock || !nearGate() || !inventory.length) return;
+  const n = inventory.shift(), isRight = n === rightKey;
+  let result = isRight ? 'open' : 'wrong';
+  if (Math.random() < BREAK && (!isRight || found < TOTAL)) {
+    result = 'break';
+    if (isRight) rightKey = found + 1 + Math.floor(Math.random() * (TOTAL - found));
+  }
+  const key = makeKey(); key.rotation.order = 'YXZ'; key.rotation.y = Math.PI / 2; // ключ направлен в замочную скважину (-z ворот)
+  gate.add(key);
+  if (attack) { attack = null; ghost.visible = false; }
+  attackCooldown = Math.max(attackCooldown, 8);
+  unlock = {t: 0, key, result, step: 0, from: pos.clone()};
+  state = 'unlock'; $('use').style.display = 'none';
 }
-function end(title, text) {
+function updateUnlock(dt) {
+  const u = unlock; u.t += dt;
+  const stand = V(exit.x - out.x * 1.25, EYE - 0.1, exit.z - out.z * 1.25);
+  pos.lerpVectors(u.from, stand, Math.min(1, u.t / 0.6));
+  let dy = Math.atan2(-out.x, -out.z) - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  yaw += dy * Math.min(1, dt * 7); pitch += (-0.22 - pitch) * Math.min(1, dt * 7);
+  const k = Math.min(1, Math.max(0, (u.t - 0.5) / 0.9)), e = k * k * (3 - 2 * k);
+  u.key.position.set(0.22 * (1 - e), 1.35 - 0.3 * (1 - e), 0.85 - 0.52 * e);
+  if (u.step === 0 && u.t > 1.4) { u.step = 1; sfx.click(); if (u.result !== 'open') sfx.rattle(); }
+  if (u.step >= 1 && u.t < 2.4) u.key.rotation.x = u.result === 'open' ? -Math.min(1.5, (u.t - 1.4) * 1.8) : Math.sin(u.t * 28) * 0.18;
+  if (u.step === 1 && u.t > 2.3) {
+    u.step = 2;
+    if (u.result === 'break') { sfx.crack(); say('Ключ сломался.'); }
+    if (u.result === 'wrong') say('Не подходит.');
+    if (u.result === 'open') { sfx.click(); sfx.creak(); lockBody.visible = false; u.key.visible = false; }
+  }
+  if (u.step === 2 && u.result === 'break') {
+    const tip = u.key.userData.tip, f = u.t - 2.3;
+    tip.position.y = -f * f * 4; tip.rotation.z = -f * 6; u.key.position.y = 1.35 - f * f * 2;
+  }
+  if (u.result === 'open' && u.step === 2) {
+    const a = Math.min(1, (u.t - 2.3) / 1.6);
+    doors.forEach(d => d.hinge.rotation.y = -d.s * a * 1.7);
+    if (u.t > 3.9) { gate.remove(u.key); unlock = null; escape(); }
+  } else if (u.t > 3) { gate.remove(u.key); unlock = null; state = 'play'; }
+}
+function escape() {
+  state = 'escape'; ghost.visible = false; attack = null;
+  scene2 = {t: 0, breath: 0, from: pos.clone()};
+}
+function updateEscape(dt) {
+  const s = scene2; s.t += dt;
+  const run = Math.max(0, s.t * 6.5 - 1.5);
+  pos.set(s.from.x + out.x * run, EYE, s.from.z + out.z * run);
+  yaw = Math.atan2(-out.x, -out.z); pitch += (-0.05 - pitch) * dt * 3;
+  bob(dt, 6.5, true);
+  if ((s.breath -= dt) <= 0) { sfx.breath(0, 0.35); s.breath = 1.5; }
+  renderer.domElement.style.opacity = Math.max(0, 1 - Math.max(0, s.t - 2.2) / 1.3);
+  if (s.t > 3.8) end(false, 'ВЫ ВЫБРАЛИСЬ', `Вы убежали из леса. Найдено ключей: ${found}.`);
+}
+
+// ---------- Смерть ----------
+function die() {
+  state = 'dying'; sfx.neck(); attack = null;
+  if (document.exitPointerLock) document.exitPointerLock();
+  const f = forward();
+  scene2 = {t: 0, yaw, fallen: false};
+  ghost.position.set(pos.x + f.x * 2.6, 0, pos.z + f.z * 2.6);
+  ghost.rotation.y = Math.atan2(-f.x, -f.z); ghost.visible = false;
+  $('run').style.display = $('use').style.display = $('stick').style.display = 'none';
+}
+function updateDeath(dt) {
+  const s = scene2; s.t += dt;
+  const fall = Math.min(1, Math.max(0, (s.t - 0.25) / 0.8));
+  const twist = Math.min(1, s.t / 0.15);
+  pos.y = EYE - (EYE - 0.28) * fall * fall;
+  yaw = s.yaw + 0.9 * twist * (1 - fall);
+  pitch = -0.3 * Math.sin(fall * Math.PI) + 0.08 * fall;
+  s.roll = 1.35 * Math.max(fall, twist * 0.5);
+  if (fall >= 1 && !s.fallen) { s.fallen = true; sfx.thud(); }
+  if (s.t > 1.8) {
+    ghost.visible = true;
+    const walk = Math.max(0, s.t - 3);
+    if (walk > 0) {
+      const f = {x: -Math.sin(s.yaw), z: -Math.cos(s.yaw)};
+      ghost.rotation.y = Math.atan2(f.x, f.z);
+      ghost.position.x += f.x * 0.9 * dt; ghost.position.z += f.z * 0.9 * dt;
+      walkLegs(2.6);
+      if (Math.floor(walk / 1.3) !== Math.floor((walk - dt) / 1.3)) sfx.snap(0);
+    }
+  }
+  renderer.domElement.style.opacity = s.t < 9 ? 1 : Math.max(0, 1 - (s.t - 9) / 2);
+  if (s.t > 11) end(true, 'ВЫ МЕРТВЫ', 'Нужно было обернуться.');
+}
+function drawBlood() {
+  const c = $('blood'), w = c.width = innerWidth, h = c.height = innerHeight, g = c.getContext('2d');
+  const v = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7);
+  v.addColorStop(0, 'rgba(40,0,0,0)'); v.addColorStop(1, 'rgba(130,0,0,.9)');
+  g.fillStyle = v; g.fillRect(0, 0, w, h);
+  const circle = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  for (let i = 0; i < 9; i++) {
+    const x = rnd(0, w), y = Math.random() < 0.5 ? rnd(0, h * 0.25) : rnd(h * 0.75, h), r = rnd(12, 45);
+    g.fillStyle = `rgba(${Math.floor(rnd(80, 140))},0,0,.85)`; circle(x, y, r);
+    for (let j = 0; j < 40; j++) { const a = rnd(0, 7), d = r * rnd(0.8, 3); circle(x + Math.cos(a) * d, y + Math.sin(a) * d, rnd(1, r * 0.2)); }
+  }
+  g.fillStyle = '#6e0000'; g.fillRect(0, 0, w, 14);
+  for (let x = 0; x < w; x += rnd(12, 34)) {
+    const len = rnd(10, h * 0.28), wd = rnd(3, 11);
+    g.fillRect(x - wd / 2, 0, wd, len); circle(x, len, wd * 0.75);
+  }
+}
+function end(dead, title, text) {
   state = 'over';
+  if (dead) { drawBlood(); $('screen').className = 'dead'; }
   $('title').textContent = title; $('text').textContent = text; $('help').textContent = '';
   $('start').textContent = 'Заново'; $('screen').style.display = 'flex';
+  $('run').style.display = $('use').style.display = $('stick').style.display = 'none';
+  $('msg').style.opacity = 0;
   if (document.exitPointerLock) document.exitPointerLock();
-  if (ac) ac.suspend();
+  if (ac) setTimeout(() => ac.suspend(), 1500);
 }
 
 // ---------- Управление ----------
 const held = {};
 let joy = null, look = null;
 const el = renderer.domElement;
-addEventListener('keydown', e => held[e.code] = true);
+addEventListener('keydown', e => { held[e.code] = true; if (e.code === 'KeyE') tryKey(); });
 addEventListener('keyup', e => held[e.code] = false);
-function turn(dx, dy, s) { yaw -= dx * s; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * s)); }
+function turn(dx, dy, s) { if (state !== 'play') return; yaw -= dx * s; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * s)); }
 el.addEventListener('pointerdown', e => {
   el.setPointerCapture(e.pointerId);
   if (e.pointerType === 'mouse') {
@@ -275,9 +579,9 @@ el.addEventListener('pointermove', e => {
   if (document.pointerLockElement === el) return;
   if (joy && e.pointerId === joy.id) {
     let dx = (e.clientX - joy.x) / 45, dy = (e.clientY - joy.y) / 45;
-    const l = Math.hypot(dx, dy); if (l > 1.5) { dx *= 1.5 / l; dy *= 1.5 / l; }
+    const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     joy.dx = dx; joy.dy = dy;
-    $('knob').style.transform = `translate(${dx * 30}px,${dy * 30}px)`;
+    $('knob').style.transform = `translate(${dx * 40}px,${dy * 40}px)`;
   } else if (look && e.pointerId === look.id) {
     turn(e.clientX - look.x, e.clientY - look.y, 0.007); look.x = e.clientX; look.y = e.clientY;
   }
@@ -288,70 +592,87 @@ function release(e) {
 }
 el.addEventListener('pointerup', release);
 el.addEventListener('pointercancel', release);
-addEventListener('mousemove', e => { if (document.pointerLockElement === el && state === 'play') turn(e.movementX, e.movementY, 0.0025); });
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-document.addEventListener('visibilitychange', () => { for (const k in held) held[k] = false; if (ac && state === 'play') document.hidden ? ac.suspend() : ac.resume(); });
+addEventListener('mousemove', e => { if (document.pointerLockElement === el) turn(e.movementX, e.movementY, 0.0025); });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (state === 'over' && $('screen').className === 'dead') drawBlood(); });
+document.addEventListener('visibilitychange', () => { for (const k in held) held[k] = false; if (ac && state !== 'menu' && state !== 'over') document.hidden ? ac.suspend() : ac.resume(); });
+$('run').addEventListener('pointerdown', e => { e.preventDefault(); sprint = !sprint; $('run').className = sprint ? 'on' : ''; });
+$('use').addEventListener('pointerdown', e => { e.preventDefault(); tryKey(); });
 $('start').onclick = () => {
   if (state === 'over') { location.reload(); return; }
   initAudio(); state = 'play'; $('screen').style.display = 'none'; $('start').blur();
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) $('run').style.display = 'block';
 };
 
+// покачивание камеры и шаги в такт
+function bob(dt, speed, moving) {
+  const run = speed > 4;
+  bobAmp += ((moving ? (run ? 1 : 0.55) : 0) - bobAmp) * Math.min(1, dt * 8);
+  if (!moving) return;
+  const before = Math.floor(bobPhase / Math.PI);
+  bobPhase += dt * (run ? 11 : 7.2);
+  if (Math.floor(bobPhase / Math.PI) !== before) sfx.step(run);
+}
 function move(dt) {
   let f = (held.KeyW || held.ArrowUp ? 1 : 0) - (held.KeyS || held.ArrowDown ? 1 : 0);
   let s = (held.KeyD || held.ArrowRight ? 1 : 0) - (held.KeyA || held.ArrowLeft ? 1 : 0);
-  let speed = held.ShiftLeft || held.ShiftRight ? 5.5 : 3;
-  if (joy) { f = -joy.dy; s = joy.dx; speed = 3.3; }
-  const l = Math.hypot(f, s); if (l < 0.1) return;
-  if (!joy && l > 1) { f /= l; s /= l; }
-  const p = camera.position;
-  p.x += (-Math.sin(yaw) * f + Math.cos(yaw) * s) * speed * dt;
-  p.z += (-Math.cos(yaw) * f - Math.sin(yaw) * s) * speed * dt;
-  for (const t of trees) {
-    const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz), min = t.r + 0.3;
-    if (d < min && d > 0) { p.x = t.x + dx / d * min; p.z = t.z + dz / d * min; }
-  }
-  const d = Math.hypot(p.x, p.z); if (d > R) { p.x *= R / d; p.z *= R / d; }
-  if ((stepT -= dt * speed) <= 0) { sfx.step(); stepT = 1.7; }
+  if (joy) { f = -joy.dy; s = joy.dx; }
+  const speed = sprint || held.ShiftLeft || held.ShiftRight ? 6.2 : 3.1;
+  const l = Math.hypot(f, s);
+  if (l < 0.12) return bob(dt, speed, false);
+  if (l > 1) { f /= l; s /= l; }
+  pos.x += (-Math.sin(yaw) * f + Math.cos(yaw) * s) * speed * dt;
+  pos.z += (-Math.cos(yaw) * f - Math.sin(yaw) * s) * speed * dt;
+  const push = (cx, cz, min) => {
+    const dx = pos.x - cx, dz = pos.z - cz, d = Math.hypot(dx, dz);
+    if (d < min && d > 0) { pos.x = cx + dx / d * min; pos.z = cz + dz / d * min; }
+  };
+  for (const t of trees) if (Math.abs(t.x - pos.x) < 1 && Math.abs(t.z - pos.z) < 1) push(t.x, t.z, t.r + 0.3);
+  for (const c of crates) push(c.x, c.z, c.h * 0.6 + 0.25);
+  const d = Math.hypot(pos.x, pos.z), lim = R - 0.6; // ограда и закрытые ворота
+  if (d > lim) { pos.x *= lim / d; pos.z *= lim / d; }
+  bob(dt, speed, true);
 }
 function update(dt) {
-  time += dt;
   move(dt);
   keys.forEach(k => {
-    if (!k.mesh.visible) return;
-    k.mesh.rotation.y += dt;
-    if (dist(k, camera.position) > 1.3) return;
-    k.mesh.visible = false; found++; sfx.key();
-    if (found === rightKey) hasRight = true;
+    if (k.taken || dist(k, pos) > 1.5) return;
+    k.taken = true; k.mesh.visible = false; found++; inventory.push(found); sfx.key();
     if (found === HUNT_AT) { sfx.scream(rnd(-1, 1)); ghostT = 3; }
     say(`Ключ ${found} из ${TOTAL}`);
   });
-  const near = dist(exit, camera.position) < 2.6;
-  if (near && !gateNear) {
-    if (hasRight) return end('ВЫ ВЫБРАЛИСЬ', `Один из ключей подошёл. Найдено ключей: ${found}.`);
-    say(found ? 'Заперто. Ни один ключ не подходит.' : 'Заперто.', 4);
-  }
-  gateNear = near;
+  const near = nearGate();
+  $('use').style.display = near && inventory.length ? 'block' : 'none';
+  $('use').textContent = `Вставить ключ (${inventory.length})`;
+  if (near && !inventory.length && msgT <= 0) say('Заперто.', 2);
   if (!updateAttack(dt)) updateGhost(dt);
-  if ((soundT -= dt) <= 0) {
-    const kind = ['snap', 'snap', 'wind', 'whistle', 'scream'][Math.floor(Math.random() * 5)];
-    sfx[kind](rnd(-1, 1)); soundT = rnd(5, 14);
-  }
-  if (msgT > 0 && (msgT -= dt) <= 0) $('msg').style.opacity = 0;
 }
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
-  if (state === 'play' && !document.hidden) update(dt);
-  let roll = 0;
-  if (state === 'dying') {
-    time += dt; roll = Math.min(time / 0.15, 1) * 1.5;
-    camera.position.y = Math.max(0.3, EYE - Math.max(0, time - 0.3) * 2.5);
-    renderer.domElement.style.opacity = Math.max(0, 1 - time / 1.4);
-    if (time > 1.8) end('ВЫ МЕРТВЫ', 'Нужно было обернуться.');
+  if (document.hidden) return;
+  if (state !== 'menu' && state !== 'over') {
+    clock += dt;
+    if (state === 'play') update(dt);
+    else if (state === 'unlock') updateUnlock(dt);
+    else if (state === 'escape') updateEscape(dt);
+    else if (state === 'dying') updateDeath(dt);
+    if (state === 'play' || state === 'unlock') {
+      if ((soundT -= dt) <= 0) {
+        const kind = ['snap', 'snap', 'wind', 'whistle', 'scream'][Math.floor(Math.random() * 5)];
+        sfx[kind](rnd(-1, 1)); soundT = rnd(5, 12);
+      }
+    }
+    if (msgT > 0 && (msgT -= dt) <= 0) $('msg').style.opacity = 0;
   }
-  camera.rotation.set(pitch, yaw, roll);
-  lamp.intensity = 1.7 * (Math.random() < 0.006 ? 0.3 : 1);
+  if (state === 'over') return;
+  if ((cullT -= dt) <= 0) { cull(); cullT = 0.3; }
+  const amp = state === 'play' || state === 'escape' ? bobAmp : 0;
+  const sway = Math.cos(bobPhase) * 0.06 * amp;
+  camera.position.set(pos.x + Math.cos(yaw) * sway, pos.y + Math.abs(Math.sin(bobPhase)) * 0.11 * amp, pos.z - Math.sin(yaw) * sway);
+  camera.rotation.set(pitch, yaw, state === 'dying' ? scene2.roll : Math.cos(bobPhase) * 0.012 * amp);
+  lamp.intensity = 3.2 * (Math.random() < 0.006 ? 0.35 : 1);
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
